@@ -21,45 +21,17 @@ import (
 
 var (
 	verboseFlag                bool // True if -v passed
-	isUserFlag                 bool // True if run as quadlet-user-generator executable
 	unsupportedServiceKeysFlag bool
 	inputPath                  string
 	outputPath                 string
 )
 
-var void struct{}
-
-func Logf(format string, a ...any) {
-	s := fmt.Sprintf(format, a...)
-	line := fmt.Sprintf("quadlet-generator[%d]: %s", os.Getpid(), s)
-
-	fmt.Fprintf(os.Stderr, "%s\n", line)
+func init() {
+	flag.BoolVar(&verboseFlag, "v", false, "Print debug information")
+	flag.BoolVar(&unsupportedServiceKeysFlag, "unsupported-service-keys", false, "Allow unsupported service keys (e.g. User, Group)")
+	flag.StringVar(&inputPath, "input", "", "Input directory")
+	flag.StringVar(&outputPath, "output", "", "Output directory")
 }
-
-var debugEnabled = false
-
-func enableDebug() {
-	debugEnabled = true
-}
-
-func Debugf(format string, a ...any) {
-	if debugEnabled {
-		Logf(format, a...)
-	}
-}
-
-// quadletLogger implements the logiface.Logger interface using quadlet's custom logging
-type quadletLogger struct{}
-
-func (l quadletLogger) Errorf(format string, args ...any) {
-	Logf(format, args...)
-}
-
-func (l quadletLogger) Debugf(format string, args ...any) {
-	Debugf(format, args...)
-}
-
-var seen = make(map[string]struct{})
 
 func loadUnitsFromDir(sourcePath string) ([]*parser.UnitFile, error) {
 	var prevError error
@@ -75,22 +47,22 @@ func loadUnitsFromDir(sourcePath string) ([]*parser.UnitFile, error) {
 
 	for _, file := range files {
 		name := file.Name()
-		if _, ok := seen[name]; !ok && quadlet.IsExtSupported(name) {
-			path := path.Join(sourcePath, name)
+		if !quadlet.IsExtSupported(name) {
+			continue
+		}
+		path := path.Join(sourcePath, name)
 
-			Debugf("Loading source unit file %s", path)
+		Debugf("Loading source unit file %s", path)
 
-			if f, err := parser.ParseUnitFile(path); err != nil {
-				err = fmt.Errorf("error loading %q, %w", path, err)
-				if prevError == nil {
-					prevError = err
-				} else {
-					prevError = fmt.Errorf("%s\n%s", prevError, err)
-				}
+		if f, err := parser.ParseUnitFile(path); err != nil {
+			err = fmt.Errorf("error loading %q, %w", path, err)
+			if prevError == nil {
+				prevError = err
 			} else {
-				seen[name] = void
-				units = append(units, f)
+				prevError = fmt.Errorf("%s\n%s", prevError, err)
 			}
+		} else {
+			units = append(units, f)
 		}
 	}
 
@@ -315,15 +287,11 @@ func process() error {
 
 	Debugf("Starting quadlet-generator, output to: %s", outputPath)
 
-	sourcePathsMap := []string{inputPath}
-
 	var units []*parser.UnitFile
-	for _, d := range sourcePathsMap {
-		if result, err := loadUnitsFromDir(d); err != nil {
-			return err
-		} else {
-			units = append(units, result...)
-		}
+	if result, err := loadUnitsFromDir(inputPath); err != nil {
+		return err
+	} else {
+		units = result
 	}
 
 	// Sort unit files according to potential inter-dependencies, with Volume and Network units
@@ -353,27 +321,31 @@ func process() error {
 			}
 		}
 
+		// The effect of isUser=true is that units don't wait for network-online.target because of some bug.
+		// Instead, they wait on a unit by podman
+		isUser := true
+
 		switch {
 		case strings.HasSuffix(unit.Filename, ".container"):
 			warnIfAmbiguousName(unit, quadlet.ContainerGroup)
-			service, warnings, err = quadlet.ConvertContainer(unit, unitsInfoMap, isUserFlag)
+			service, warnings, err = quadlet.ConvertContainer(unit, unitsInfoMap, isUser)
 		case strings.HasSuffix(unit.Filename, ".volume"):
 			warnIfAmbiguousName(unit, quadlet.VolumeGroup)
-			service, warnings, err = quadlet.ConvertVolume(unit, unitsInfoMap, isUserFlag)
+			service, warnings, err = quadlet.ConvertVolume(unit, unitsInfoMap, isUser)
 		case strings.HasSuffix(unit.Filename, ".kube"):
-			service, err = quadlet.ConvertKube(unit, unitsInfoMap, isUserFlag)
+			service, err = quadlet.ConvertKube(unit, unitsInfoMap, isUser)
 		case strings.HasSuffix(unit.Filename, ".network"):
-			service, warnings, err = quadlet.ConvertNetwork(unit, unitsInfoMap, isUserFlag)
+			service, warnings, err = quadlet.ConvertNetwork(unit, unitsInfoMap, isUser)
 		case strings.HasSuffix(unit.Filename, ".image"):
 			warnIfAmbiguousName(unit, quadlet.ImageGroup)
-			service, err = quadlet.ConvertImage(unit, unitsInfoMap, isUserFlag)
+			service, err = quadlet.ConvertImage(unit, unitsInfoMap, isUser)
 		case strings.HasSuffix(unit.Filename, ".build"):
-			service, warnings, err = quadlet.ConvertBuild(unit, unitsInfoMap, isUserFlag)
+			service, warnings, err = quadlet.ConvertBuild(unit, unitsInfoMap, isUser)
 		case strings.HasSuffix(unit.Filename, ".artifact"):
 			warnIfAmbiguousName(unit, quadlet.ArtifactGroup)
-			service, err = quadlet.ConvertArtifact(unit, unitsInfoMap, isUserFlag)
+			service, err = quadlet.ConvertArtifact(unit, unitsInfoMap, isUser)
 		case strings.HasSuffix(unit.Filename, ".pod"):
-			service, warnings, err = quadlet.ConvertPod(unit, unitsInfoMap, isUserFlag)
+			service, warnings, err = quadlet.ConvertPod(unit, unitsInfoMap, isUser)
 		default:
 			Logf("Unsupported file type %q", unit.Filename)
 			continue
@@ -397,12 +369,4 @@ func process() error {
 		}
 	}
 	return nil
-}
-
-func init() {
-	flag.BoolVar(&verboseFlag, "v", false, "Print debug information")
-	flag.BoolVar(&isUserFlag, "user", false, "Run as systemd user")
-	flag.BoolVar(&unsupportedServiceKeysFlag, "unsupported-service-keys", false, "Allow unsupported service keys (e.g. User, Group)")
-	flag.StringVar(&inputPath, "input", "", "Input directory")
-	flag.StringVar(&outputPath, "output", "", "Output directory")
 }

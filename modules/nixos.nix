@@ -17,7 +17,6 @@ let
     src = ../.;
   };
   unsupportedServiceKeysFlag = if cfg.unsupportedServiceKeys then "-unsupported-service-keys" else "";
-  userFlag = if cfg.user then "-user" else "";
 in
 {
   options.virtualisation.nixquad = import ./options.nix { inherit config lib pkgs; };
@@ -50,7 +49,6 @@ in
             base + "-artifact.service"
           else if ext == "pod" then
             lib.builtins.throw ("pods are unsupported at the moment: (input: " + quadletName + ")")
-          # base + "-pod.service"
           else
             lib.builtins.throw ("unsupported extension: " + ext + " (input: " + quadletName + ")");
 
@@ -70,7 +68,7 @@ in
 
         buildPhase = ''
           mkdir -p "$out"
-          PODMAN="${config.virtualisation.podman.package}/bin/podman" ${serviceGenerator}/bin/cmd ${userFlag} ${unsupportedServiceKeysFlag} -input "${inputDir}" -output "$out"
+          PODMAN="${config.virtualisation.podman.package}/bin/podman" ${serviceGenerator}/bin/cmd ${unsupportedServiceKeysFlag} -input "${inputDir}" -output "$out"
         '';
       };
     in
