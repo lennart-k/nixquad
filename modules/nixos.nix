@@ -13,7 +13,7 @@ let
   cfg = config.virtualisation.nixquad;
   serviceGenerator = pkgs.buildGoModule {
     name = "quadlet-service-builder";
-    vendorHash = "sha256-+t05THqs/csH6MttV7qJi4ELKKXjtlRUHQszrv/zOXU";
+    vendorHash = "sha256-1fQHaoIN1SzvfUg8foVAjIYmc8Q5LKqWz3lATvswWpM";
     src = ../.;
   };
   unsupportedServiceKeysFlag = if cfg.unsupportedServiceKeys then "-unsupported-service-keys" else "";
