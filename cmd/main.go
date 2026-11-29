@@ -322,8 +322,9 @@ func process() error {
 		}
 
 		// The effect of isUser=true is that units don't wait for network-online.target because of some bug.
-		// Instead, they wait on a unit by podman
-		isUser := true
+		// Instead, they wait on a unit by podman.
+		// Since we intend the units to be root-owned we set it to false
+		isUser := false
 
 		switch {
 		case strings.HasSuffix(unit.Filename, ".container"):
