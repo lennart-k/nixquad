@@ -54,8 +54,17 @@ in
           else
             lib.builtins.throw ("unsupported extension: " + ext + " (input: " + quadletName + ")");
 
+      mergeDefaultOptions =
+        quadlet:
+        lib.attrsets.recursiveUpdate {
+          Service = {
+            User = config.virtualisation.nixquad.user;
+            Group = config.virtualisation.nixquad.group;
+            X-RestartIfChanged = true;
+          };
+        } quadlet;
       quadletConfigs = lib.attrsets.mapAttrs (
-        name: value: (pkgs.writeText name (settingsToSections value))
+        name: value: (pkgs.writeText name (settingsToSections (mergeDefaultOptions value)))
       ) cfg.quadlets;
       inputDir = pkgs.linkFarm "quadlet-inputs" quadletConfigs;
 

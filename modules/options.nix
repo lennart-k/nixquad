@@ -10,6 +10,16 @@
     default = false;
   };
 
+  user = lib.mkOption {
+    type = lib.types.str;
+    default = { };
+  };
+
+  group = lib.mkOption {
+    type = lib.types.str;
+    default = { };
+  };
+
   quadlets = lib.mkOption {
     type = lib.types.attrs;
     default = { };
