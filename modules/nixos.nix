@@ -47,6 +47,8 @@ in
             base + "-image.service"
           else if ext == "artifact" then
             base + "-artifact.service"
+          else if ext == "build" then
+            base + "-build.service"
           else if ext == "pod" then
             lib.builtins.throw ("pods are unsupported at the moment: (input: " + quadletName + ")")
           else
